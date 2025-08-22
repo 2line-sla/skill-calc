@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>스킬계산기</title>
+<style>
+  :root{
+    --bg:#0b0c10; --card:#121318; --line:#1e2028; --txt:#e9ecf1; --muted:#98a2b3; --accent:#6ea8fe; --ok:#22c55e; --bad:#ef4444;
+    --radius:14px; --pad:14px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:linear-gradient(180deg,#0b0c10,#0e1016 40%,#0b0c10);color:var(--txt);font-family:system-ui,-apple-system,Segoe UI,Roboto,Pretendard,Apple SD Gothic Neo,Arial,sans-serif}
+  .wrap{max-width:1100px;margin:auto;padding:20px}
+  h1{margin:0 0 14px;font-size:22px;font-weight:800;letter-spacing:.3px}
+  .desc{color:var(--muted);margin-bottom:16px}
+  .grid{display:grid;gap:12px}
+  @media(min-width:720px){ .grid.cols-2{grid-template-columns:1fr 1fr} }
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:var(--pad);box-shadow:0 10px 30px rgba(0,0,0,.25)}
+  .card h2{margin:0 0 10px;font-size:16px}
+  .inputs{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+  @media(max-width:860px){ .inputs{grid-template-columns:repeat(3,1fr)} }
+  @media(max-width:520px){ .inputs{grid-template-columns:repeat(2,1fr)} }
+  label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
+  input[type=number]{width:100%;padding:10px;border:1px solid var(--line);background:#0d0f14;color:var(--txt);border-radius:10px}
+  button{padding:11px 16px;border:0;border-radius:10px;background:var(--accent);color:#0b1020;font-weight:700;cursor:pointer}
+  button:active{transform:translateY(1px)}
+  table{width:100%;border-collapse:collapse}
+  th,td{border-bottom:1px solid var(--line);padding:10px 8px;text-align:right}
+  th{color:var(--muted);font-weight:600;text-align:left}
+  td:first-child, th:first-child{text-align:left}
+  .stat-ok{color:var(--ok);font-weight:700}
+  .stat-bad{color:var(--bad);font-weight:800}
+  .toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+  .ghost{background:#171a22;border:1px solid var(--line);color:var(--txt)}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>스킬계산기</h1>
+
+    <div class="card">
+      <h2>입력</h2>
+      <div class="inputs">
+        <div><label>찍을 스킬</label><input id="T" type="number" min="0" step="1" value="1"></div>
+        <div><label>보유 · 스킬 주문서 I</label><input id="H1" type="number" min="0" step="1" value="6"></div>
+        <div><label>보유 · 스킬 주문서 II</label><input id="H2" type="number" min="0" step="1" value="3"></div>
+        <div><label>보유 · 스킬 주문서 III</label><input id="H3" type="number" min="0" step="1" value="0"></div>
+        <div><label>보유 · 상급마나석</label><input id="HM" type="number" min="0" step="1" value="0"></div>
+        <div><label>보유 · 골드</label><input id="HG" type="number" min="0" step="1000" value="0"></div>
+        <div><label>보유 · 마력융해제</label><input id="HR" type="number" min="0" step="1" value="0"></div>
+      </div>
+      <div class="toolbar">
+        <button id="calc">계산하기</button>
+        <button class="ghost" id="reset">초기화</button>
+      </div>
+    </div>
+
+    <div class="grid cols-2" style="margin-top:12px">
+      <div class="card">
+        <h2>필요 수량</h2>
+        <table>
+          <tbody id="needRows"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>최종 소모 / 부족</h2>
+        <table>
+          <thead><tr><th>항목</th><th>총 소모</th><th>보유</th><th>부족</th></tr></thead>
+          <tbody id="finalRows"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const f = (n)=> n.toLocaleString('ko-KR');
+  const num = (id)=> Math.max(0, parseInt(document.getElementById(id).value||0,10));
+
+  function compute(){
+    const T=num('T'), H1=num('H1'), H2=num('H2'), H3=num('H3'), HM=num('HM'), HG=num('HG'), HR=num('HR');
+
+    // 강화 필요(1개 만들 때)
+    const R1=6*T, R2=9*T, R3=12*T, RM=3*T, Gup=260000*T;
+
+    // 주문서3 충당
+    const useH3_for_R3 = Math.min(R3, H3);
+    let rem3 = R3 - useH3_for_R3;
+    const mk3_from2 = Math.min(rem3, Math.floor(H2/3));
+    const useH2_for_mk3 = mk3_from2*3;
+    const mana_23 = mk3_from2*5;
+    const gold_23 = mk3_from2*10000;
+    rem3 -= mk3_from2;
+    const mk3_from1 = rem3;
+    const useH1_for_mk3 = mk3_from1*9;
+    const mana_13 = mk3_from1*11;
+    const gold_13 = mk3_from1*19000;
+
+    // 주문서2 충당
+    const H2_left = H2 - useH2_for_mk3;
+    const useH2_for_R2 = Math.min(R2, H2_left);
+    let rem2 = R2 - useH2_for_R2;
+    const max_mk2_possible = Math.max(0, Math.floor((H1 - useH1_for_mk3)/3));
+    const mk2_from1 = Math.min(rem2, max_mk2_possible);
+    const useH1_for_mk2 = mk2_from1*3;
+    const mana_12 = mk2_from1*2;
+    const gold_12 = mk2_from1*3000;
+    rem2 -= mk2_from1;
+
+    // 최종
+    const use1_total = R1 + useH1_for_mk3 + useH1_for_mk2;
+    const short1 = Math.max(0, use1_total - H1);
+    const short2 = Math.max(0, rem2);
+    const short3 = 0;
+    const shortMelt = Math.max(0, RM - HR);
+    const mana_total = mana_23 + mana_13 + mana_12;
+    const gold_total = Gup + gold_23 + gold_13 + gold_12;
+    const shortMana = Math.max(0, mana_total - HM);
+    const shortGold = Math.max(0, gold_total - HG);
+
+    document.getElementById('needRows').innerHTML = `
+      <tr><td>스킬 주문서 I</td><td style="text-align:right">${f(R1)}</td></tr>
+      <tr><td>스킬 주문서 II</td><td style="text-align:right">${f(R2)}</td></tr>
+      <tr><td>스킬 주문서 III</td><td style="text-align:right">${f(R3)}</td></tr>
+      <tr><td>마력융해제</td><td style="text-align:right">${f(RM)}</td></tr>
+      <tr><td>골드</td><td style="text-align:right">${f(Gup)}</td></tr>
+    `;
+
+    document.getElementById('finalRows').innerHTML = `
+      <tr><td>스킬 주문서 I</td><td>${f(use1_total)}</td><td>${f(H1)}</td><td class="${short1? 'stat-bad':'stat-ok'}">${f(short1)}</td></tr>
+      <tr><td>스킬 주문서 II</td><td>${f(R2)}</td><td>${f(H2)}</td><td class="${short2? 'stat-bad':'stat-ok'}">${f(short2)}</td></tr>
+      <tr><td>스킬 주문서 III</td><td>${f(R3)}</td><td>${f(H3)}</td><td class="${short3? 'stat-bad':'stat-ok'}">${f(short3)}</td></tr>
+      <tr><td>상급마나석</td><td>${f(mana_total)}</td><td>${f(HM)}</td><td class="${shortMana? 'stat-bad':'stat-ok'}">${f(shortMana)}</td></tr>
+      <tr><td>마력융해제</td><td>${f(RM)}</td><td>${f(HR)}</td><td class="${shortMelt? 'stat-bad':'stat-ok'}">${f(shortMelt)}</td></tr>
+      <tr><td>골드</td><td>${f(gold_total)}</td><td>${f(HG)}</td><td class="${shortGold? 'stat-bad':'stat-ok'}">${f(shortGold)}</td></tr>
+    `;
+  }
+
+  document.getElementById('calc').addEventListener('click', compute);
+  document.getElementById('reset').addEventListener('click', ()=>{
+    ['T','H1','H2','H3','HM','HG','HR'].forEach(id=>{
+      const el=document.getElementById(id);
+      el.value = id==='T'?1 : (id==='H1'?6 : (id==='H2'?3 : 0));
+    });
+    compute();
+  });
+  window.addEventListener('load', compute);
+</script>
+</body>
+</html>
